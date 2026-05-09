@@ -30,6 +30,7 @@
     <link rel="modulepreload" crossorigin th:href="@{/themes/theme-walker/assets/vendor~moment~moments~post-BPbIp_JF.js}" />
     <link rel="modulepreload" crossorigin th:href="@{/themes/theme-walker/assets/UrlShareModal-VLKu5xCf.js}" />
     <link rel="modulepreload" crossorigin th:href="@{/themes/theme-walker/assets/moments-B9mdOcWl.js}" />
+    <script type="module" crossorigin th:src="@{/themes/theme-walker/assets/moments-B9mdOcWl.js}"></script>
 
     <!-- Walker 主题 CSS -->
     <link rel="stylesheet" crossorigin th:href="@{/themes/theme-walker/assets/vendor~archives~author~categories~category~index~links~moment~moments~page-links~page~photo~cqdj3oqp-Cqyayk8v.css}" />
@@ -332,7 +333,7 @@
                                     <!-- 元信息行 + 评论区容器 -->
                                     <div x-data="{showComment:false}">
                                     <!-- 元信息行 —— 与原版 moments 一致 -->
-                                    <div class="mt-3 flex items-center gap-4">
+                                    <div class="mt-3 flex items-center gap-4" x-data="{shareModal:false}">
                                         <!-- 点赞（使用 Walker 主题的 upvote-button Web Component） -->
                                         <upvote-button
                                             class="moment-upvote-button"
@@ -353,6 +354,15 @@
                                             </div>
                                             <span th:text="${moment.stats?.totalComment != null ? moment.stats.totalComment : 0}">0</span>
                                         </div>
+                                        <!-- 分享 -->
+                                        <div
+                                            class="group inline-flex cursor-pointer items-center text-sm text-base-content/50 transition-all hover:text-base-content"
+                                            @click="shareModal = true"
+                                        >
+                                            <div class="-z-[1] inline-flex size-6 items-center justify-center rounded-full group-hover:bg-base-200">
+                                                <i class="i-ri-share-line size-3"></i>
+                                            </div>
+                                        </div>
                                         <!-- 日期 -->
                                         <div class="inline-flex items-center text-sm text-base-content/50 transition-all">
                                             <div class="-z-[1] inline-flex size-6 items-center justify-center">
@@ -363,6 +373,13 @@
                                                 2024-01-01
                                             </span>
                                         </div>
+
+                                        <url-share-modal
+                                            share-ids="[&quot;wechat&quot;,&quot;x&quot;,&quot;telegram&quot;,&quot;facebook&quot;,&quot;qq&quot;,&quot;qzone&quot;,&quot;weibo&quot;,&quot;douban&quot;,&quot;native&quot;]"
+                                            th:attr="permalink='/moments/' + ${moment.metadata.name}"
+                                            x-bind:open="shareModal"
+                                            @close="shareModal = false"
+                                        ></url-share-modal>
                                     </div>
                                     <!-- 评论组件 -->
                                     <div class="comment-widget mt-2" x-show="showComment">
