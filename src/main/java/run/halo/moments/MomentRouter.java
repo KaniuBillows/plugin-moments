@@ -43,9 +43,12 @@ import run.halo.moments.vo.MomentVo;
 @RequiredArgsConstructor
 public class MomentRouter {
     private static final String TAG_PARAM = "tag";
+    private static final String EXCLUSIVE_PAGE_PATH = "/moments-page";
+    private static final int DEFAULT_EXCLUSIVE_PAGE_SIZE = 20;
+
     private final MomentFinder momentFinder;
+
     private final ReactiveSettingFetcher settingFetcher;
-    private final TemplateNameResolver templateNameResolver;
 
     private final TemplateNameResolver templateNameResolver;
 
@@ -53,7 +56,7 @@ public class MomentRouter {
     RouterFunction<ServerResponse> momentRouterFunction() {
         return route(GET("/moments").or(GET("/moments/page/{page:\\d+}")), handlerFunction())
             .andRoute(GET("/moments/{momentName:\\S+}"), handlerMomentDefault())
-            .andRoute(GET("/moments-page"), handlerExclusivePage());
+            .andRoute(GET(EXCLUSIVE_PAGE_PATH), handlerExclusivePage());
     }
 
     private HandlerFunction<ServerResponse> handlerMomentDefault() {
@@ -85,88 +88,95 @@ public class MomentRouter {
      */
     private HandlerFunction<ServerResponse> handlerExclusivePage() {
         return request -> {
-            // URL parameter ?tag=xxx takes priority
-            Optional<String> urlTag = request.queryParam("tag")
+            Optional<String> urlTag = request.queryParam(TAG_PARAM)
+                .map(String::trim)
                 .filter(StringUtils::isNotBlank);
 
             return settingFetcher.get("exclusivePage")
                 .flatMap(setting -> {
-                    String configuredTag = setting.get("exclusivePageTag").asText("");
-                    int pageSize = setting.get("exclusivePageSize").asInt(20);
-                    String defaultSort = setting.get("exclusivePageSort").asText("desc");
-
-                    // Use URL tag if present, otherwise fall back to configured tag
+                    String configuredTag = setting.path("exclusivePageTag").asText("").trim();
+                    int pageSize = normalizePageSize(
+                        setting.path("exclusivePageSize").asInt(DEFAULT_EXCLUSIVE_PAGE_SIZE));
+                    String defaultSort = normalizeSortDir(
+                        setting.path("exclusivePageSort").asText("desc"));
                     String tag = urlTag.orElse(configuredTag);
-
-                    if (StringUtils.isBlank(tag)) {
-                        Map<String, Object> model = new HashMap<>();
-                        model.put("configMissing", true);
-                        model.put("pageTitle", "瞬间");
-                        model.put(ModelConst.TEMPLATE_ID, "moments-page");
-                        return templateNameResolver
-                            .resolveTemplateNameOrDefault(
-                                request.exchange(), "moments-page")
-                            .flatMap(tmpl ->
-                                ServerResponse.ok().render(tmpl, model));
-                    }
-
-                    String sortDir = request.queryParam("sort").orElse(defaultSort);
-                    int page = NumberUtils.toInt(
-                        request.queryParam("page").orElse("1"), 1);
-
-                    Map<String, Object> model = new HashMap<>();
-                    model.put("configMissing", false);
-                    model.put("tag", tag);
-                    model.put("pageTitle", tag);
-                    model.put("sortDir", sortDir);
-                    model.put("page", page);
-                    model.put("size", pageSize);
-                    model.put(ModelConst.TEMPLATE_ID, "moments-page");
-                    return templateNameResolver
-                        .resolveTemplateNameOrDefault(
-                            request.exchange(), "moments-page")
-                        .flatMap(tmpl ->
-                            ServerResponse.ok().render(tmpl, model));
+                    return renderExclusivePage(request, tag, urlTag.orElse(null), pageSize,
+                        defaultSort);
                 })
                 .switchIfEmpty(Mono.defer(() -> {
-                    // No settings at all — still check URL tag
                     String tag = urlTag.orElse("");
-                    if (StringUtils.isBlank(tag)) {
-                        Map<String, Object> model = new HashMap<>();
-                        model.put("configMissing", true);
-                        model.put("pageTitle", "瞬间");
-                        model.put(ModelConst.TEMPLATE_ID, "moments-page");
-                        return templateNameResolver
-                            .resolveTemplateNameOrDefault(
-                                request.exchange(), "moments-page")
-                            .flatMap(tmpl ->
-                                ServerResponse.ok().render(tmpl, model));
-                    }
-
-                    String sortDir = request.queryParam("sort").orElse("desc");
-                    int page = NumberUtils.toInt(
-                        request.queryParam("page").orElse("1"), 1);
-
-                    Map<String, Object> model = new HashMap<>();
-                    model.put("configMissing", false);
-                    model.put("tag", tag);
-                    model.put("pageTitle", tag);
-                    model.put("sortDir", sortDir);
-                    model.put("page", page);
-                    model.put("size", 20);
-                    model.put(ModelConst.TEMPLATE_ID, "moments-page");
-                    return templateNameResolver
-                        .resolveTemplateNameOrDefault(
-                            request.exchange(), "moments-page")
-                        .flatMap(tmpl ->
-                            ServerResponse.ok().render(tmpl, model));
+                    return renderExclusivePage(request, tag, urlTag.orElse(null),
+                        DEFAULT_EXCLUSIVE_PAGE_SIZE, "desc");
                 }));
         };
     }
 
+    private Mono<ServerResponse> renderExclusivePage(ServerRequest request, String tag,
+                                                     String urlTag, int pageSize,
+                                                     String defaultSort) {
+        Map<String, Object> model = new HashMap<>();
+        model.put(ModelConst.TEMPLATE_ID, "moments-page");
+
+        if (StringUtils.isBlank(tag)) {
+            model.put("configMissing", true);
+            model.put("pageTitle", "瞬间");
+            return templateNameResolver.resolveTemplateNameOrDefault(request.exchange(),
+                    "moments-page")
+                .flatMap(tmpl -> ServerResponse.ok().render(tmpl, model));
+        }
+
+        String sortDir = request.queryParam("sort")
+            .map(MomentRouter::normalizeSortDir)
+            .orElse(defaultSort);
+        int page = Math.max(1, NumberUtils.toInt(request.queryParam("page").orElse("1"), 1));
+
+        Map<String, Object> queryParams = Map.of(
+            "page", page,
+            "size", pageSize,
+            "tagName", tag,
+            "sort", List.of("spec.releaseTime," + sortDir)
+        );
+
+        model.put("configMissing", false);
+        model.put("tag", tag);
+        model.put("urlTag", urlTag);
+        model.put("pageTitle", tag);
+        model.put("sortDir", sortDir);
+        model.put("page", page);
+        model.put("size", pageSize);
+        model.put("sortDescUrl", buildExclusivePageUrl(urlTag, "desc", null));
+        model.put("sortAscUrl", buildExclusivePageUrl(urlTag, "asc", null));
+        model.put("prevPageUrl", page > 1 ? buildExclusivePageUrl(urlTag, sortDir, page - 1) : "");
+        model.put("nextPageUrl", buildExclusivePageUrl(urlTag, sortDir, page + 1));
+        model.put("moments", momentFinder.list(queryParams));
+
+        return templateNameResolver.resolveTemplateNameOrDefault(request.exchange(),
+                "moments-page")
+            .flatMap(tmpl -> ServerResponse.ok().render(tmpl, model));
+    }
+
+    static String buildExclusivePageUrl(String urlTag, String sortDir, Integer page) {
+        return UriComponentsBuilder.fromPath(EXCLUSIVE_PAGE_PATH)
+            .queryParamIfPresent(TAG_PARAM, Optional.ofNullable(urlTag)
+                .filter(StringUtils::isNotBlank))
+            .queryParam("sort", sortDir)
+            .queryParamIfPresent("page", Optional.ofNullable(page).filter(p -> p > 1))
+            .build()
+            .encode()
+            .toUriString();
+    }
+
+    static String normalizeSortDir(String sort) {
+        return "asc".equalsIgnoreCase(StringUtils.trim(sort)) ? "asc" : "desc";
+    }
+
+    static int normalizePageSize(int pageSize) {
+        return pageSize > 0 ? pageSize : DEFAULT_EXCLUSIVE_PAGE_SIZE;
+    }
+
     Mono<String> getMomentTitle() {
         return this.settingFetcher.get("base")
-            .map(setting -> setting.get("title").asText("瞬间"))
+            .map(setting -> setting.path("title").asText("瞬间"))
             .defaultIfEmpty("瞬间");
     }
 
@@ -176,7 +186,7 @@ public class MomentRouter {
     Mono<List<String>> getHiddenTags() {
         return this.settingFetcher.get("base")
             .map(setting -> {
-                String hiddenTagsStr = setting.get("hiddenTags").asText("");
+                String hiddenTagsStr = setting.path("hiddenTags").asText("");
                 if (StringUtils.isBlank(hiddenTagsStr)) {
                     return Collections.<String>emptyList();
                 }
@@ -197,7 +207,7 @@ public class MomentRouter {
         String tag = tagPathQueryParam(request);
         return Mono.zip(
             this.settingFetcher.get("base")
-                .map(item -> item.get("pageSize").asInt(10))
+                .map(item -> item.path("pageSize").asInt(10))
                 .defaultIfEmpty(10),
             getHiddenTags()
         ).flatMap(tuple -> {
