@@ -78,6 +78,3 @@ application-local.properties
 /console/build/
 /workplace/
 /src/main/resources/console/
-/src/main/resources/templates/*
-!/src/main/resources/templates/moments-page.html
-!/src/main/resources/templates/moment.html

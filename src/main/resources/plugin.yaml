@@ -4,7 +4,7 @@ metadata:
   name: PluginMoments
 spec:
   enabled: true
-  requires: ">=2.22.0"
+  requires: ">=2.26.0"
   author:
     name: KaniuBillows
     website: https://github.com/KaniuBillows
@@ -18,6 +18,7 @@ spec:
   description: "Halo 2.x 瞬间插件 Fork：在官方能力基础上增加专属页面、隐藏标签过滤与分享链接。"
   pluginDependencies:
     "PluginFeed?": ">=1.4.0"
+    "mcp-server?": ">=1.0.0 & <2.0.0"
   license:
     - name: "GPL-3.0"
       url: "https://github.com/KaniuBillows/plugin-moments/blob/main/LICENSE"

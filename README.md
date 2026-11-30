@@ -19,11 +19,11 @@
 
 ## 发布新版本
 
-基于上游版本号打带后缀的 tag，例如上游 `1.16.1` 时：
+基于上游版本号打带后缀的 tag，例如上游 `1.19.0` 时：
 
 ```bash
-git tag v1.16.1-kb.1
-git push origin v1.16.1-kb.1
+git tag v1.19.0-kb.1
+git push origin v1.19.0-kb.1
 ```
 
 GitHub Actions 会自动构建并把 JAR 挂到对应 Release。
@@ -38,8 +38,22 @@ git push --force-with-lease origin main
 
 ## 官方功能特性
 
-- 支持发布图文、视频、音频等多媒体内容
-- 标签筛选、公共 REST API、RSS、Halo 搜索同步
+- 支持发布图文、视频、音频等多媒体内容，支持编辑发布时间
+- 标签筛选、默认页面布局契约模板、公共 REST API、RSS、Halo 搜索同步
+- 支持通过 MCP Server 查询、获取、发布和删除瞬间
+
+## MCP Server 集成
+
+安装并启用 [Halo MCP Server](https://github.com/halo-dev/plugin-mcp-server) 1.x 后，本插件会自动提供以下 MCP 工具：
+
+| 工具 | 说明 |
+| --- | --- |
+| `PluginMoments__list_moments` | 分页查询瞬间，支持按作者、标签、可见性、审核状态和发布时间筛选 |
+| `PluginMoments__get_moment` | 按资源名称获取瞬间详情、作者和统计信息 |
+| `PluginMoments__create_moment` | 以当前 MCP 访问密钥所有者的身份发布图文瞬间 |
+| `PluginMoments__delete_moment` | 按资源名称永久删除瞬间，调用前必须获得用户明确确认 |
+
+需要在 MCP Server 的访问密钥设置中选择需要开放的工具。未安装 MCP Server 时，不影响瞬间插件的其他功能。
 
 ## 主题适配
 
